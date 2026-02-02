@@ -2,7 +2,6 @@ import os
 import numpy as np
 import requests
 from flask import Flask, request
-from config import ALLOWED_USER_ID
 
 BOT_TOKEN = os.environ.get("8545834126:AAGFK7BheGx-jSrCDErvs0ClpCU5NUP-G5U")
 API_URL = f"https://api.telegram.org/bot{BOT_TOKEN}"
@@ -30,16 +29,15 @@ def webhook():
 
     message = data["message"]
     chat_id = message["chat"]["id"]
-    user_id = message["from"]["id"]
     text = message.get("text", "")
 
-    # Güvenlik
-    if user_id != ALLOWED_USER_ID:
-        send_message(chat_id, "⛔ Bu bot özel.")
-        return "ok"
-
     if text == "/start":
-        send_message(chat_id, f"✅ Bot hazır\nUser ID: {user_id}")
+        send_message(
+            chat_id,
+            "🤖 Maç analiz botu hazır.\n"
+            "Kullanım:\n"
+            "/analiz takim1 takim2"
+        )
 
     elif text.startswith("/analiz"):
         try:
@@ -54,7 +52,7 @@ def webhook():
 # -------------------- ALGORİTMA --------------------
 
 def analyze_match(ev, dep):
-    # MOCK SEZON PROFİLİ (yerine gerçek veri gelecek)
+    # MOCK SEZON PROFİLİ (yerine gerçek veriler gelecek)
     ev_profile = {
         "first_half": {"points": 1, "goals": 0.5},
         "second_half": {"points": -1, "goals": -0.5}
@@ -68,13 +66,14 @@ def analyze_match(ev, dep):
     scores = {}
     total_score = 0
 
+    # 0–5 TÜM SKORLAR
     for ev_gol in range(0, 6):
         for dep_gol in range(0, 6):
             score = score_fit(ev_gol, dep_gol, ev_profile, dep_profile)
             scores[f"{ev_gol}-{dep_gol}"] = score
             total_score += score
 
-    # Normalize → olasılık
+    # Normalize → yüzde
     probabilities = {
         k: round((v / total_score) * 100, 2)
         for k, v in scores.items()
@@ -82,9 +81,9 @@ def analyze_match(ev, dep):
 
     best = max(probabilities, key=probabilities.get)
 
-    text = f"📊 {ev} – {dep}\n"
+    text = f"📊 {ev.upper()} – {dep.upper()}\n"
     text += f"🎯 En uyumlu skor: {best} (%{probabilities[best]})\n\n"
-    text += "📌 Alternatifler:\n"
+    text += "📌 Diğer güçlü senaryolar:\n"
 
     for k, v in sorted(probabilities.items(), key=lambda x: x[1], reverse=True)[1:6]:
         text += f"{k} → %{v}\n"
@@ -92,11 +91,11 @@ def analyze_match(ev, dep):
     return text
 
 def score_fit(ev_gol, dep_gol, ev_p, dep_p):
-    # Gol farkı uyumu
+    # Gol farkı uyumu (eşitsizlik sadeleştirme)
     goal_balance = abs((dep_gol - ev_gol) - 1)
 
-    # İkinci yarı ağırlığı (senin algoritman)
-    second_half_weight = (
+    # İkinci yarı etkisi (senin algoritmanın kalbi)
+    second_half_effect = (
         dep_p["second_half"]["goals"] -
         ev_p["second_half"]["goals"]
     )
@@ -104,7 +103,7 @@ def score_fit(ev_gol, dep_gol, ev_p, dep_p):
     score = (
         max(0, 5 - goal_balance) +
         (dep_gol * 1.5) +
-        second_half_weight * 2
+        second_half_effect * 2
     )
 
     return max(score, 0.1)
